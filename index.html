@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>San Ventura Mini</title>
+<style>
+  :root { --ink: #f3efe6; --dim: rgba(243,239,230,.62); --panel: rgba(14,17,22,.62); --line: rgba(243,239,230,.14);
+    --sun: #ffb238; --sea: #36c5c9; --hot: #ff5a3c; --ok: #5fd68b; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0d11; color: var(--ink);
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; user-select: none; }
+  canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .hud { position: fixed; pointer-events: none; z-index: 5; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; backdrop-filter: blur(6px); }
+
+  #mini { left: 18px; bottom: 18px; width: 208px; height: 208px; border-radius: 50%; overflow: hidden;
+    border: 2px solid rgba(243,239,230,.32); box-shadow: 0 6px 24px rgba(0,0,0,.45); background: #17232b; }
+  #mini canvas { width: 100%; height: 100%; display: block; }
+  #clock { left: 86px; bottom: 232px; width: 72px; text-align: center; font-size: 13px; letter-spacing: .08em; padding: 3px 0;
+    font-variant-numeric: tabular-nums; }
+
+  #status { right: 18px; top: 16px; width: 232px; padding: 12px 14px 13px; }
+  #money { font-size: 30px; font-weight: 700; letter-spacing: .01em; font-variant-numeric: tabular-nums; color: var(--ok); line-height: 1; }
+  #money.bump { animation: bump .35s ease-out; }
+  @keyframes bump { 0% { transform: scale(1.18); } 100% { transform: scale(1); } }
+  .row { display: flex; align-items: center; gap: 8px; margin-top: 9px; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); }
+  .row span { width: 44px; flex: none; }
+  .bar { flex: 1; height: 7px; border-radius: 4px; background: rgba(243,239,230,.13); overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 100%; border-radius: 4px; background: var(--ok); transition: width .15s linear; }
+  #carbar i { background: var(--sea); }
+  #heat { display: flex; gap: 5px; flex: 1; }
+  #heat b { flex: 1; height: 12px; border-radius: 3px; background: rgba(243,239,230,.13); transform: skewX(-14deg); }
+  #heat b.on { background: linear-gradient(180deg, #ffb238, #ff5a3c); box-shadow: 0 0 10px rgba(255,90,60,.7); }
+  #heat.cool b.on { animation: blink .5s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+
+  #mission { left: 50%; top: 16px; transform: translateX(-50%); min-width: 300px; max-width: 620px; padding: 10px 18px 11px; text-align: center; display: none; }
+  #mname { font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: var(--sun); }
+  #mobj { font-size: 17px; margin-top: 3px; text-wrap: balance; }
+  #mtime { font-size: 22px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  #mtime.low { color: var(--hot); }
+
+  #speed { right: 18px; bottom: 18px; padding: 9px 16px 10px; text-align: right; display: none; }
+  #kmh { font-size: 34px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  #speed small { font-size: 11px; letter-spacing: .14em; color: var(--dim); }
+
+  #prompt { left: 50%; bottom: 96px; transform: translateX(-50%); padding: 8px 16px; font-size: 15px; display: none; white-space: nowrap; }
+  #prompt kbd, .keys kbd { display: inline-block; min-width: 24px; padding: 1px 7px; margin: 0 3px 0 0; border-radius: 5px; text-align: center;
+    background: var(--ink); color: #14161a; font: 700 13px "Segoe UI", system-ui, sans-serif; }
+  #tip { left: 50%; bottom: 48px; transform: translateX(-50%); font-size: 14px; color: var(--ink); text-shadow: 0 1px 4px #000, 0 0 12px #000;
+    opacity: 0; transition: opacity .3s; white-space: nowrap; }
+  #toast { left: 50%; top: 31%; transform: translate(-50%, -50%); text-align: center; opacity: 0; transition: opacity .35s; }
+  #toast h2 { margin: 0; font-size: 54px; letter-spacing: .06em; text-transform: uppercase; font-weight: 800; text-shadow: 0 3px 24px rgba(0,0,0,.7); }
+  #toast p { margin: 6px 0 0; font-size: 20px; text-shadow: 0 2px 10px rgba(0,0,0,.8); }
+  #toast.good h2 { color: var(--sun); } #toast.bad h2 { color: var(--hot); }
+  #fade { inset: 0; background: #000; opacity: 0; transition: opacity .5s; z-index: 6; }
+  #fps { left: 18px; top: 12px; font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; }
+
+  #bigmap { inset: 0; z-index: 8; background: rgba(8,10,13,.82); display: none; align-items: center; justify-content: center; }
+  #bigmap canvas { max-height: 92vh; max-width: 92vw; border-radius: 10px; border: 1px solid var(--line); }
+
+  #cover { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(120% 90% at 50% 40%, rgba(11,13,17,.35), rgba(11,13,17,.88)); }
+  #cover.solid { background: #0b0d11; }
+  #card { width: min(680px, 92vw); padding: 30px 34px 28px; text-align: center; }
+  #card h1 { margin: 0; font-size: clamp(38px, 7vw, 66px); line-height: .95; letter-spacing: .02em; font-weight: 800; text-transform: uppercase; }
+  #card h1 em { font-style: normal; color: var(--sun); }
+  #card .sub { margin: 10px 0 0; color: var(--dim); font-size: 15px; }
+  #load { margin: 26px auto 0; width: 70%; }
+  #load .bar { height: 6px; } #load .bar i { width: 0; background: var(--sun); transition: width .1s linear; }
+  #loadtxt { margin-top: 9px; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+  .keys { display: none; margin: 22px auto 0; text-align: left; font-size: 14px; color: var(--ink); columns: 2; column-gap: 30px; max-width: 560px; }
+  .keys div { margin: 0 0 7px; break-inside: avoid; }
+  #play { display: none; pointer-events: auto; margin: 22px auto 0; padding: 12px 34px; border: 0; border-radius: 999px; cursor: pointer;
+    background: var(--sun); color: #17130a; font: 800 17px "Segoe UI", system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; }
+  #play:hover { filter: brightness(1.08); } #play:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+  #note { margin-top: 14px; font-size: 12px; color: var(--dim); }
+  @media (max-width: 760px) { #status { width: 190px; } #mini { width: 150px; height: 150px; } #clock { left: 57px; bottom: 174px; } .keys { columns: 1; } }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }
+</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="fps" class="hud"></div>
+<div id="mini" class="hud"><canvas width="416" height="416"></canvas></div>
+<div id="clock" class="hud panel">16:30</div>
+
+<div id="status" class="hud panel">
+  <div id="money">$0</div>
+  <div class="row"><span>Heat</span><div id="heat"><b></b><b></b><b></b><b></b><b></b></div></div>
+  <div class="row"><span>Health</span><div class="bar" id="hpbar"><i></i></div></div>
+  <div class="row" id="carrow" style="display:none"><span>Car</span><div class="bar" id="carbar"><i></i></div></div>
+</div>
+
+<div id="mission" class="hud panel"><div id="mname"></div><div id="mobj"></div><div id="mtime"></div></div>
+<div id="speed" class="hud panel"><div id="kmh">0</div><small>KM/H</small></div>
+<div id="prompt" class="hud panel"></div>
+<div id="tip" class="hud"></div>
+<div id="toast" class="hud"><h2></h2><p></p></div>
+<div id="fade" class="hud"></div>
+<div id="bigmap" class="hud"><canvas></canvas></div>
+
+<div id="cover" class="solid">
+  <div id="card" class="panel">
+    <h1>San Ventura <em>Mini</em></h1>
+    <p class="sub">A small open-city game on three blocks of downtown, the seafront and the pier, built from the Metropolis buildings and street kit.</p>
+    <div id="load"><div class="bar"><i></i></div><div id="loadtxt">Loading the city</div></div>
+    <div class="keys">
+      <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk / drive</div>
+      <div><kbd>Mouse</kbd> look around</div>
+      <div><kbd>Shift</kbd> run</div>
+      <div><kbd>Space</kbd> jump / handbrake</div>
+      <div><kbd>F</kbd> get in or out of a car</div>
+      <div><kbd>E</kbd> start a job at a marker</div>
+      <div><kbd>H</kbd> horn</div>
+      <div><kbd>M</kbd> city map</div>
+      <div><kbd>N</kbd> skip two hours</div>
+      <div><kbd>Esc</kbd> pause</div>
+    </div>
+    <button id="play">Play</button>
+    <div id="note"></div>
+  </div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

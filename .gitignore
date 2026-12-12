@@ -1,0 +1,6 @@
+# files the asset tools write while converting (they hold local folder paths)
+tools/convert.log
+tools/jobs.json
+tools/jobs_test.json
+assets/models/_report.json
+node_modules/
